@@ -4,6 +4,15 @@ Tất cả thay đổi đáng chú ý của VTC Fast Pool được ghi ở đây
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 đánh số theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [2.2.1] - 2026-12-02
+
+### Fixed
+- `FastPoolDespawner` trên object lấy ra dưới một parent đang tắt không bao giờ trả object về pool
+  (coroutine không chạy được). Giờ despawner chờ object bật lên mới đếm giờ, và bị tắt giữa chừng thì
+  chạy tiếp khi bật lại.
+- Object idle bị huỷ từ bên ngoài (ví dụ unload scene chứa `poolParent`) vẫn được đếm trong
+  `GetPoolCount`, `GetPoolInfos` và giới hạn `capacity`.
+
 ## [2.2.0] - 2026-12-02
 
 ### Changed

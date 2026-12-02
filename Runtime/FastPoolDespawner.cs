@@ -23,13 +23,15 @@ namespace Vtcong.Pool
         private ParticleSystem[] _particles;
         private AudioSource[] _audios;
         private Coroutine _routine;
+        // con dang cho tra ve: object bi tat (hoac parent bi tat) se chay tiep khi bat lai
+        private bool _armed;
+        private float _elapsed;
 
         private bool HasWaitCondition => waitForParticles || waitForAudio;
 
         private void Awake()
         {
-            _particles = GetComponentsInChildren<ParticleSystem>(true);
-            _audios = GetComponentsInChildren<AudioSource>(true);
+            EnsureCached();
 
             if (waitForParticles && _particles.Length == 0)
                 Debug.LogWarning($"[FastPoolDespawner] '{name}' bat waitForParticles nhung khong co ParticleSystem.");
@@ -41,8 +43,17 @@ namespace Vtcong.Pool
                 Debug.LogWarning($"[FastPoolDespawner] '{name}' khong co dieu kien nao, se khong bao gio tu tra ve.");
         }
 
+        // OnSpawn co the chay truoc Awake khi object duoc spawn duoi parent dang tat
+        private void EnsureCached()
+        {
+            if (_particles != null) return;
+            _particles = GetComponentsInChildren<ParticleSystem>(true);
+            _audios = GetComponentsInChildren<AudioSource>(true);
+        }
+
         public void OnSpawn()
         {
+            EnsureCached();
             if (restartParticlesOnSpawn)
             {
                 for (int i = 0; i < _particles.Length; i++)
@@ -52,11 +63,31 @@ namespace Vtcong.Pool
                 }
             }
 
-            if (lifetime > 0f || HasWaitCondition) _routine = StartCoroutine(DespawnRoutine());
+            _elapsed = 0f;
+            _armed = lifetime > 0f || HasWaitCondition;
+            TryStartRoutine();
+        }
+
+        private void OnEnable()
+        {
+            TryStartRoutine();
+        }
+
+        private void OnDisable()
+        {
+            // Unity da dung coroutine khi object bi tat
+            _routine = null;
+        }
+
+        private void TryStartRoutine()
+        {
+            // StartCoroutine loi khi object chua active trong hierarchy (vd spawn duoi parent dang tat): doi OnEnable
+            if (_armed && _routine == null && isActiveAndEnabled) _routine = StartCoroutine(DespawnRoutine());
         }
 
         public void OnReturn()
         {
+            _armed = false;
             if (_routine == null) return;
 
             StopCoroutine(_routine);
@@ -65,19 +96,18 @@ namespace Vtcong.Pool
 
         private IEnumerator DespawnRoutine()
         {
-            float elapsed = 0f;
-
             while (true)
             {
                 // cho 1 frame truoc khi kiem tra: OnSpawn cua component khac co the moi goi Play().
                 yield return null;
 
-                elapsed += useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
-                if (lifetime > 0f && elapsed >= lifetime) break;
+                _elapsed += useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
+                if (lifetime > 0f && _elapsed >= lifetime) break;
                 if (HasWaitCondition && !IsWaitingParticles() && !IsWaitingAudio()) break;
             }
 
             _routine = null;
+            _armed = false;
             VtcFastPool.ReturnPool(gameObject);
         }
 

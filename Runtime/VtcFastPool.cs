@@ -48,7 +48,7 @@ namespace Vtcong.Pool
             public Transform Parent;
             public bool OwnsParent;
 
-            public readonly Stack<FastPoolObject> Idle = new();
+            public readonly List<FastPoolObject> Idle = new();
             public readonly HashSet<FastPoolObject> Active = new();
 
             public PoolData(int id, GameObject prefab, Transform parent, bool ownsParent, int capacity,
@@ -300,7 +300,7 @@ namespace Vtcong.Pool
         {
             while (pool.Idle.Count > 0)
             {
-                FastPoolObject poolObject = pool.Idle.Pop();
+                FastPoolObject poolObject = PopLast(pool.Idle);
                 if (poolObject != null) return poolObject;
             }
 
@@ -388,7 +388,7 @@ namespace Vtcong.Pool
             GameObject target = poolObject.gameObject;
             target.SetActive(false);
 
-            if (pool.Capacity > 0 && pool.Idle.Count >= pool.Capacity)
+            if (pool.Capacity > 0 && pool.Idle.Count >= pool.Capacity && PurgeIdle(pool) >= pool.Capacity)
             {
                 Release(poolObject);
                 return;
@@ -396,7 +396,7 @@ namespace Vtcong.Pool
 
             if (pool.KeepParentOnReturn)
             {
-                pool.Idle.Push(poolObject);
+                pool.Idle.Add(poolObject);
                 return;
             }
 
@@ -406,7 +406,7 @@ namespace Vtcong.Pool
             targetTransform.localRotation = Quaternion.identity;
             targetTransform.localScale = pool.PrefabScale;
 
-            pool.Idle.Push(poolObject);
+            pool.Idle.Add(poolObject);
         }
 
         // =========================================================
@@ -426,7 +426,7 @@ namespace Vtcong.Pool
         private static void Prewarm(PoolData pool, int count)
         {
             int createCount = count;
-            if (pool.Capacity > 0) createCount = Mathf.Min(count, pool.Capacity - pool.Idle.Count);
+            if (pool.Capacity > 0) createCount = Mathf.Min(count, pool.Capacity - PurgeIdle(pool));
 
             for (int i = 0; i < createCount; i++)
             {
@@ -434,7 +434,7 @@ namespace Vtcong.Pool
                 if (poolObject == null) return;
 
                 poolObject.IsPooled = true;
-                pool.Idle.Push(poolObject);
+                pool.Idle.Add(poolObject);
             }
         }
 
@@ -531,7 +531,7 @@ namespace Vtcong.Pool
 
             while (pool.Idle.Count > 0)
             {
-                FastPoolObject poolObject = pool.Idle.Pop();
+                FastPoolObject poolObject = PopLast(pool.Idle);
                 if (poolObject == null) continue;
 
                 Detach(poolObject);
@@ -588,7 +588,7 @@ namespace Vtcong.Pool
 
             while (pool.Idle.Count > 0)
             {
-                FastPoolObject poolObject = pool.Idle.Pop();
+                FastPoolObject poolObject = PopLast(pool.Idle);
                 if (poolObject != null) buffer.Add(poolObject);
             }
 
@@ -627,7 +627,32 @@ namespace Vtcong.Pool
             if (poolObject.PoolId != 0 && PoolsById.TryGetValue(poolObject.PoolId, out PoolData pool))
             {
                 pool.Active.Remove(poolObject);
+                // object idle bi huy tu ben ngoai (vd unload scene chua poolParent) khong duoc tinh vao IdleCount nua
+                if (poolObject.IsPooled) pool.Idle.Remove(poolObject);
             }
+        }
+
+        // object chua tung active thi Unity khong goi OnDestroy khi bi huy tu ben ngoai, nen phai don entry chet luc dem
+        private static readonly Predicate<FastPoolObject> IsDestroyed = poolObject => poolObject == null;
+
+        private static int PurgeIdle(PoolData pool)
+        {
+            pool.Idle.RemoveAll(IsDestroyed);
+            return pool.Idle.Count;
+        }
+
+        private static int PurgeActive(PoolData pool)
+        {
+            pool.Active.RemoveWhere(IsDestroyed);
+            return pool.Active.Count;
+        }
+
+        private static FastPoolObject PopLast(List<FastPoolObject> idle)
+        {
+            int last = idle.Count - 1;
+            FastPoolObject poolObject = idle[last];
+            idle.RemoveAt(last);
+            return poolObject;
         }
 
         // =========================================================
@@ -643,14 +668,14 @@ namespace Vtcong.Pool
         public static int GetPoolCount(GameObject prefab)
         {
             if (prefab == null) return 0;
-            return PoolsByPrefab.TryGetValue(prefab.GetInstanceID(), out PoolData pool) ? pool.Idle.Count : 0;
+            return PoolsByPrefab.TryGetValue(prefab.GetInstanceID(), out PoolData pool) ? PurgeIdle(pool) : 0;
         }
 
         /// <summary>So object dang duoc su dung (da GetPool, chua ReturnPool).</summary>
         public static int GetActiveCount(GameObject prefab)
         {
             if (prefab == null) return 0;
-            return PoolsByPrefab.TryGetValue(prefab.GetInstanceID(), out PoolData pool) ? pool.Active.Count : 0;
+            return PoolsByPrefab.TryGetValue(prefab.GetInstanceID(), out PoolData pool) ? PurgeActive(pool) : 0;
         }
 
         /// <summary>Ghi thong tin moi pool hien co vao results (results bi Clear truoc).</summary>
@@ -661,7 +686,7 @@ namespace Vtcong.Pool
             results.Clear();
             foreach (PoolData pool in PoolsById.Values)
             {
-                results.Add(new FastPoolInfo(pool.Id, pool.Prefab, pool.Idle.Count, pool.Active.Count, pool.Capacity,
+                results.Add(new FastPoolInfo(pool.Id, pool.Prefab, PurgeIdle(pool), PurgeActive(pool), pool.Capacity,
                     pool.KeepParentOnReturn));
             }
         }
