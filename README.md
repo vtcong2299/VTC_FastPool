@@ -43,6 +43,12 @@ public class Bullet : MonoBehaviour, IPoolable
 }
 ```
 
+Exception trong `OnSpawn`/`OnReturn` được log ra Console, pool vẫn chạy tiếp bình thường.
+
+Object lấy với `parent = null` được đưa vào scene đang active lúc gọi `GetPool`: scene đó unload thì
+object chưa trả bị hủy cùng scene, pool tự bỏ qua và lần sau tạo object mới. Muốn object sống qua
+scene thì truyền parent là một object DontDestroyOnLoad.
+
 ### Tự trả về pool: `FastPoolDespawner`
 
 Gắn vào prefab effect hoặc SFX. Object tự `ReturnPool` khi điều kiện nào đến trước:

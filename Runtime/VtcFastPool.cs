@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
 
 namespace Vtcong.Pool
@@ -276,6 +277,9 @@ namespace Vtcong.Pool
 
             Transform target = poolObject.transform;
             target.SetParent(parent, false);
+            // SetParent(null) giu object trong scene DontDestroyOnLoad cua pool: dua ve scene dang choi
+            // de no bi huy cung scene nhu object thuong
+            if (parent == null) SceneManager.MoveGameObjectToScene(poolObject.gameObject, SceneManager.GetActiveScene());
             target.localPosition = Vector3.zero;
             target.localRotation = Quaternion.identity;
             target.localScale = pool.PrefabScale;
@@ -701,13 +705,33 @@ namespace Vtcong.Pool
         private static void NotifySpawn(FastPoolObject poolObject)
         {
             IPoolable[] poolables = poolObject.Poolables;
-            for (int i = 0; i < poolables.Length; i++) poolables[i].OnSpawn();
+            for (int i = 0; i < poolables.Length; i++)
+            {
+                try
+                {
+                    poolables[i].OnSpawn();
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogException(exception, poolables[i] as Object);
+                }
+            }
         }
 
         private static void NotifyReturn(FastPoolObject poolObject)
         {
             IPoolable[] poolables = poolObject.Poolables;
-            for (int i = 0; i < poolables.Length; i++) poolables[i].OnReturn();
+            for (int i = 0; i < poolables.Length; i++)
+            {
+                try
+                {
+                    poolables[i].OnReturn();
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogException(exception, poolables[i] as Object);
+                }
+            }
         }
 
         /// <summary>Parent co the bi Destroy khi doi scene (neu user tu truyen vao) -> tao lai.</summary>

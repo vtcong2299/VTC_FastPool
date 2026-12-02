@@ -4,6 +4,16 @@ Tất cả thay đổi đáng chú ý của VTC Fast Pool được ghi ở đây
 Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/),
 đánh số theo [Semantic Versioning](https://semver.org/lang/vi/).
 
+## [2.2.0] - 2026-12-02
+
+### Changed
+- Object lấy bằng `GetPool` với `parent = null` được đưa vào scene đang active, nên bị hủy cùng scene
+  đó. Trước đó object nằm trong DontDestroyOnLoad và còn sống sang scene mới.
+
+### Fixed
+- Exception trong `IPoolable.OnSpawn`/`OnReturn` được log thay vì làm object kẹt ngoài pool và
+  làm `ReturnAll` dừng giữa chừng.
+
 ## [2.1.1] - 2026-12-02
 
 ### Fixed
