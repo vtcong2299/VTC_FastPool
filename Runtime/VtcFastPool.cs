@@ -4,6 +4,11 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
+#if UNITY_6000_4_OR_NEWER
+using ObjectId = UnityEngine.EntityId;
+#else
+using ObjectId = System.Int32;
+#endif
 
 namespace Vtcong.Pool
 {
@@ -39,7 +44,7 @@ namespace Vtcong.Pool
         private sealed class PoolData
         {
             public readonly int Id;
-            public readonly int PrefabId;
+            public readonly ObjectId PrefabId;
             public readonly GameObject Prefab;
             public readonly Vector3 PrefabScale;
             public readonly int Capacity;
@@ -55,7 +60,7 @@ namespace Vtcong.Pool
                 bool keepParentOnReturn)
             {
                 Id = id;
-                PrefabId = prefab.GetInstanceID();
+                PrefabId = IdOf(prefab);
                 Prefab = prefab;
                 PrefabScale = prefab.transform.localScale;
                 Capacity = capacity;
@@ -69,7 +74,7 @@ namespace Vtcong.Pool
         private sealed class FastPoolObject : MonoBehaviour
         {
             public int PoolId;
-            public int GoId;
+            public ObjectId GoId;
             public bool IsPooled;
             public IPoolable[] Poolables;
 
@@ -84,12 +89,12 @@ namespace Vtcong.Pool
         {
         }
 
-        // Key = prefab.GetInstanceID() -> tra cuu bang int, tranh chi phi so sanh cua UnityEngine.Object.
-        private static readonly Dictionary<int, PoolData> PoolsByPrefab = new();
+        // Key = IdOf(prefab) -> tra cuu bang id, tranh chi phi so sanh cua UnityEngine.Object.
+        private static readonly Dictionary<ObjectId, PoolData> PoolsByPrefab = new();
         private static readonly Dictionary<int, PoolData> PoolsById = new();
 
-        // Key = gameObject.GetInstanceID() -> ReturnPool khong can GetComponent.
-        private static readonly Dictionary<int, FastPoolObject> LiveObjects = new();
+        // Key = IdOf(gameObject) -> ReturnPool khong can GetComponent.
+        private static readonly Dictionary<ObjectId, FastPoolObject> LiveObjects = new();
 
         private static readonly IPoolable[] EmptyPoolables = Array.Empty<IPoolable>();
 
@@ -162,7 +167,7 @@ namespace Vtcong.Pool
 
             if (_isQuitting) return null;
 
-            if (PoolsByPrefab.TryGetValue(prefab.GetInstanceID(), out PoolData pool))
+            if (PoolsByPrefab.TryGetValue(IdOf(prefab), out PoolData pool))
             {
                 if (capacity != 0 && capacity != pool.Capacity)
                 {
@@ -262,7 +267,7 @@ namespace Vtcong.Pool
 
             if (_isQuitting) return null;
 
-            if (!PoolsByPrefab.TryGetValue(prefab.GetInstanceID(), out PoolData pool))
+            if (!PoolsByPrefab.TryGetValue(IdOf(prefab), out PoolData pool))
             {
                 pool = GetOrCreatePool(prefab, null, 0, 0);
                 if (pool == null) return null;
@@ -315,7 +320,7 @@ namespace Vtcong.Pool
         {
             if (target == null) return;
 
-            if (!LiveObjects.TryGetValue(target.GetInstanceID(), out FastPoolObject poolObject) ||
+            if (!LiveObjects.TryGetValue(IdOf(target), out FastPoolObject poolObject) ||
                 poolObject == null)
             {
                 Debug.LogWarning($"[VtcFastPool] '{target.name}' does not belong to VtcFastPool.");
@@ -347,7 +352,7 @@ namespace Vtcong.Pool
         public static void ReturnAll(GameObject prefab)
         {
             if (prefab == null) return;
-            if (!PoolsByPrefab.TryGetValue(prefab.GetInstanceID(), out PoolData pool)) return;
+            if (!PoolsByPrefab.TryGetValue(IdOf(prefab), out PoolData pool)) return;
 
             ReturnAll(pool);
         }
@@ -445,7 +450,7 @@ namespace Vtcong.Pool
         public static void ClearPool(GameObject prefab)
         {
             if (prefab == null) return;
-            if (!PoolsByPrefab.TryGetValue(prefab.GetInstanceID(), out PoolData pool)) return;
+            if (!PoolsByPrefab.TryGetValue(IdOf(prefab), out PoolData pool)) return;
 
             PoolsByPrefab.Remove(pool.PrefabId);
             PoolsById.Remove(pool.Id);
@@ -478,7 +483,7 @@ namespace Vtcong.Pool
         public static void ClearPoolSlowly(GameObject prefab, int destroyPerFrame = 20)
         {
             if (prefab == null) return;
-            if (!PoolsByPrefab.TryGetValue(prefab.GetInstanceID(), out PoolData pool)) return;
+            if (!PoolsByPrefab.TryGetValue(IdOf(prefab), out PoolData pool)) return;
 
             if (!CanDestroySlowly(destroyPerFrame))
             {
@@ -661,21 +666,21 @@ namespace Vtcong.Pool
 
         public static bool HasPool(GameObject prefab)
         {
-            return prefab != null && PoolsByPrefab.ContainsKey(prefab.GetInstanceID());
+            return prefab != null && PoolsByPrefab.ContainsKey(IdOf(prefab));
         }
 
         /// <summary>So object dang nam san trong pool (chua duoc dung).</summary>
         public static int GetPoolCount(GameObject prefab)
         {
             if (prefab == null) return 0;
-            return PoolsByPrefab.TryGetValue(prefab.GetInstanceID(), out PoolData pool) ? PurgeIdle(pool) : 0;
+            return PoolsByPrefab.TryGetValue(IdOf(prefab), out PoolData pool) ? PurgeIdle(pool) : 0;
         }
 
         /// <summary>So object dang duoc su dung (da GetPool, chua ReturnPool).</summary>
         public static int GetActiveCount(GameObject prefab)
         {
             if (prefab == null) return 0;
-            return PoolsByPrefab.TryGetValue(prefab.GetInstanceID(), out PoolData pool) ? PurgeActive(pool) : 0;
+            return PoolsByPrefab.TryGetValue(IdOf(prefab), out PoolData pool) ? PurgeActive(pool) : 0;
         }
 
         /// <summary>Ghi thong tin moi pool hien co vao results (results bi Clear truoc).</summary>
@@ -717,7 +722,7 @@ namespace Vtcong.Pool
 
             FastPoolObject poolObject = target.AddComponent<FastPoolObject>();
             poolObject.PoolId = pool.Id;
-            poolObject.GoId = target.GetInstanceID();
+            poolObject.GoId = IdOf(target);
             poolObject.IsPooled = true;
 
             IPoolable[] poolables = target.GetComponentsInChildren<IPoolable>(true);
@@ -796,6 +801,16 @@ namespace Vtcong.Pool
             }
 
             return _manager;
+        }
+
+        // Lay id cua object: EntityId tu Unity 6000.4, ban cu hon dung InstanceID.
+        private static ObjectId IdOf(Object target)
+        {
+#if UNITY_6000_4_OR_NEWER
+            return target.GetEntityId();
+#else
+            return target.GetInstanceID();
+#endif
         }
 
         private static void SafeDestroy(Object target)

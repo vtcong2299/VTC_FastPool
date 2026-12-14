@@ -90,12 +90,11 @@ namespace Vtcong.Pool.Samples
             Check("Active count = 1", VtcFastPool.GetActiveCount(prefab) == 1);
             Check("Pool count = 2", VtcFastPool.GetPoolCount(prefab) == 2);
 
-            int id = first.GetInstanceID();
             VtcFastPool.ReturnPool(first);
             Check("Active count ve 0", VtcFastPool.GetActiveCount(prefab) == 0);
 
             GameObject second = VtcFastPool.GetPool(prefab);
-            Check("Tai su dung dung instance", second.GetInstanceID() == id);
+            Check("Tai su dung dung instance", second == first);
 
             Probe probe = second.GetComponent<Probe>();
             Check("OnSpawn goi 2 lan", probe.SpawnCount == 2);
